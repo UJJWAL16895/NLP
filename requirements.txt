@@ -1,0 +1,10 @@
+pandas
+numpy
+requests
+beautifulsoup4
+textblob
+fastapi
+uvicorn
+feedparser
+gnews
+

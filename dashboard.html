@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MSME Sentiment | Professional Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="data/data.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --sidebar-bg: rgba(30, 41, 59, 0.7);
+            --card-bg: rgba(30, 41, 59, 0.6);
+            --border-color: rgba(255, 255, 255, 0.08);
+            --text-primary: #f8fafc;
+            --text-secondary: #94a3b8;
+            --accent: #38bdf8;
+            --positive: #4ade80;
+            --neutral: #94a3b8;
+            --negative: #f87171;
+            --glass-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+        }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: var(--bg-color);
+            background-image: radial-gradient(circle at 10% 20%, rgba(56, 189, 248, 0.1) 0%, transparent 20%),
+                radial-gradient(circle at 90% 80%, rgba(139, 92, 246, 0.1) 0%, transparent 20%);
+            color: var(--text-primary);
+            margin: 0;
+            padding: 0;
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* Sidebar */
+        .sidebar {
+            width: 260px;
+            background: var(--sidebar-bg);
+            backdrop-filter: blur(12px);
+            border-right: 1px solid var(--border-color);
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 32px;
+        }
+
+        .logo {
+            font-size: 1.5rem;
+            font-weight: 700;
+            background: linear-gradient(to right, #38bdf8, #818cf8);
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: -0.5px;
+        }
+
+        .nav-item {
+            padding: 12px 16px;
+            border-radius: 8px;
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: all 0.2s;
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .nav-item:hover,
+        .nav-item.active {
+            background: rgba(56, 189, 248, 0.1);
+            color: var(--accent);
+        }
+
+        /* Main Content */
+        .main-content {
+            flex: 1;
+            padding: 32px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+
+        .header h2 {
+            font-size: 1.8rem;
+            font-weight: 600;
+            margin: 0;
+        }
+
+        .status-badge {
+            background: rgba(74, 222, 128, 0.1);
+            color: var(--positive);
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            border: 1px solid rgba(74, 222, 128, 0.2);
+        }
+
+        /* Grid Layout */
+        .grid-stats {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 24px;
+        }
+
+        .grid-charts {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 24px;
+            height: 400px;
+        }
+    </style>
+    <script>const stats = data.stats;
+
+        // Global Chart Instances
+        let trendChartInstance = null;
+        let keywordChartInstance = null;
+        let doughnutChartInstance = null;
+
+        // Update Stats
+        document.getElementById('total-articles').textContent = stats.total.toLocaleString();
+        document.getElementById('languages-count').textContent = Object.keys(stats.by_language).length;
+        const posPct = Math.round((stats.sentiment_counts['Positive'] || 0) / stats.total * 100);
+        document.getElementById('positive-pct').textContent = posPct + '%';
+
+        // Chart Config
+        Chart.defaults.color = '#94a3b8';
+        Chart.defaults.borderColor = 'rgba(255, 255, 255, 0.05)';
+        Chart.defaults.font.family = 'Outfit';
+
+        // Doughnut Chart
+        const ctxDoughnut = document.getElementById('doughnutChart');
+        if (doughnutChartInstance) doughnutChartInstance.destroy();
+
+        doughnutChartInstance = new Chart(ctxDoughnut, {
+
+            type: 'doughnut',
+            data: {
+
+                labels: ['Positive', 'Neutral', 'Negative'],
+                datasets: [{
+                    data: [stats.sentiment_counts['Positive'] || 0,
+                    stats.sentiment_counts['Neutral'] || 0,
+                    stats.sentiment_counts['Negative'] || 0],
+                    backgroundColor: ['#4ade80', '#94a3b8', '#f87171'],
+                    borderWidth: 0,
+                    hoverOffset: 10
+                }
+
+                ]
+            }
+
+            ,
+            options: {
+
+                cutout: '70%',
+                plugins: {
+                    legend: {
+                        position: 'bottom'
+                    }
+                }
+            }
+        });
+
+        // Fetch Trends
+        async function loadTrends() {
+            try {
+                const res = await fetch('/api/analytics/trends');
+                const trends = await res.json();
+
+                const ctx = document.getElementById('trendChart');
+                if (trendChartInstance) trendChartInstance.destroy();
+
+                trendChartInstance = new Chart(ctx, {
+
+                    type: 'line',
+                    data: {
+
+                        labels: trends.dates,
+                        datasets: [{
+                            label: 'Positive',
+                            data: trends.positive,
+                            borderColor: '#4ade80',
+                            backgroundColor: 'rgba(74, 222, 128, 0.1)',
+                            fill: true,
+                            tension: 0.4
+                        }
+
+                            ,
+                        {
+                            label: 'Negative',
+                            data: trends.negative,
+                            borderColor: '#f87171',
+                            backgroundColor: 'rgba(248, 113, 113, 0.1)',
+                            fill: true,
+                            tension: 0.4
+                        }
+
+                        ]
+                    }
+
+                    ,
+                    options: {
+
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                position: 'top'
+                            }
+                        }
+
+                        ,
+                        scales: {
+                            y: {
+                                beginAtZero: true
+                            }
+                        }
+                    }
+                });
+            }
+
+            catch (e) {
+                console.error("Trend load failed", e);
+            }
+        }
+
+        // Fetch Keywords
+        async function loadKeywords() {
+            try {
+                const res = await fetch('/api/analytics/keywords');
+                const keywords = await res.json();
+
+                const posWords = keywords.Positive.slice(0, 5);
+                const negWords = keywords.Negative.slice(0, 5);
+
+                const ctx = document.getElementById('keywordChart');
+                if (keywordChartInstance) keywordChartInstance.destroy();
+
+                keywordChartInstance = new Chart(ctx, {
+
+                    type: 'bar',
+                    data: {
+
+                        labels: [...posWords.map(w => w.word), ...negWords.map(w => w.word)],
+                        datasets: [{
+                            label: 'Frequency',
+                            data: [...posWords.map(w => w.count), ...negWords.map(w => -w.count)],
+                            backgroundColor: [...Array(5).fill('#4ade80'), ...Array(5).fill('#f87171')],
+                            borderRadius: 4
+                        }
+
+                        ]
+                    }
+
+                    ,
+                    options: {
+
+                        indexAxis: 'y',
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                display: false
+                            }
+                        }
+                    }
+                });
+            }
+
+            catch (e) {
+                console.error("Keyword load failed", e);
+            }
+        }
+
+        // Fetch Live News
+        async function loadLiveNews() {
+            try {
+                const res = await fetch('/api/news');
+                const news = await res.json();
+                const container = document.getElementById('live-news-container');
+
+                if (news.length === 0) {
+                    container.innerHTML = '<div style="color: var(--text-secondary)">No recent news.</div>';
+                    return;
+                }
+
+                let html = '<table style="width:100%">';
+
+                news.forEach(item => {
+                    const color = item.sentiment === 'Positive' ? '#4ade80' : item.sentiment === 'Negative' ? '#f87171' : '#94a3b8';
+
+                    html += ` <tr> <td style="width: 10px;" ><span class="sentiment-dot" style="background: ${color}" ></span></td> <td> <a href="${item.link}" target="_blank" style="color: var(--text-primary); text-decoration: none; font-weight: 500;" > $ {
+                            item.title
+                        }
+
+                        </a> <div style="font-size: 0.8rem; color: var(--text-secondary); margin-top: 4px;" > $ {
+                            item.source
+                        }
+
+                        • $ {
+                            item.published
+                        }
+
+                        </div> </td> </tr> `;
+                });
+                html += '</table>';
+                container.innerHTML = html;
+            }
+
+            catch (e) {
+                console.error("News load failed", e);
+            }
+        }
+
+        // Navigation Logic
+        const navItems = document.querySelectorAll('.nav-item');
+
+        navItems.forEach(item => {
+            item.addEventListener('click', () => {
+                navItems.forEach(nav => nav.classList.remove('active'));
+                item.classList.add('active');
+
+                if (item.textContent.includes('News')) {
+                    document.getElementById('live-news-container').scrollIntoView({
+                        behavior: 'smooth'
+                    });
+                }
+
+                if (item.textContent.includes('Dashboard')) {
+                    document.querySelector('.main-content').scrollTo({
+                        top: 0, behavior: 'smooth'
+                    });
+                }
+            });
+        });
+
+        // Init
+        if (window.location.protocol.startsWith('http')) {
+            loadTrends();
+            loadKeywords();
+            loadLiveNews();
+        }
+
+        else {
+            console.warn("Run via FastAPI to see dynamic charts.");
+        }
+
+    </script>
+    </body>
+
+</html>
